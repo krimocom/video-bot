@@ -15,39 +15,40 @@ def get_video_duration(video_path):
     except Exception:
         return 10.0
 
-def build_edit_filters(channel_name, change_clothes, speed_factor, pitch_val, add_progress):
+def build_edit_filters(video_path, channel_name, change_clothes, speed_factor, pitch_val, add_progress):
     v_filters = []
     
-    # 1. قلب الفيديو أفقياً وتغيير الحجم والـ Crop الأساسي
-    v_filters.append("hflip")
-    v_filters.append("crop=ih*9/16*0.95:ih*0.95:(iw-ow)/2:(ih-oh)/2,scale=720:1280")
-    
-    # 2. تغيير لون الملابس والإضاءة (تعديل الـ Hue والـ Saturation)
-    if change_clothes:
-        v_filters.append("hue=h=60:s=1.2:apply_to='y'") 
-        v_filters.append("eq=contrast=1.1:brightness=0.02:saturation=1.2")
-
-    # 3. إضافة مربع (شريط علوي) واسم القناة ف الفيديو
-    if channel_name and channel_name.strip() != "":
-        clean_name = channel_name.replace("'", "").replace('"', '').replace(':', '')
-        # رسم مربع أسود شفاف الفوق وبداخله اسم القناة بـ الخط الافتراضي للسيستيم
-        v_filters.append(f"drawbox=y=80:h=60:color=black@0.6:t=fill")
-        v_filters.append(f"drawtext=text='{clean_name}':x=(w-text_w)/2:y=95:fontcolor=white:fontsize=24")
-
-    # 4. إضافة خط الـ Progress Bar الأحمر ف الأسفل كيتتحرك مع الوقت
-    if add_progress:
-        v_filters.append("drawbox=y=ih-10:w=iw*(t/t):h=10:color=red:t=fill")
-
-    # 5. تعديل سرعة ريندر الإطارات (Frames)
+    # 1. أول حاجة: تعديل السرعة (PTS) هي الأولى باش يتضبط الوقت د الفيديو كاملو
     speed_num = float(speed_factor)
     setpts_val = 1.0 / speed_num
     v_filters.append(f"setpts={setpts_val}*PTS")
+    
+    # 2. قلب الفيديو أفقياً وتعديل الحجم (Crop)
+    v_filters.append("hflip")
+    v_filters.append("crop=ih*9/16*0.95:ih*0.95:(iw-ow)/2:(ih-oh)/2,scale=720:1280")
+    
+    # 3. تغيير لون الملابس والإضاءة
+    if change_clothes:
+        v_filters.append("hue=h=60:s=1.2") 
+        v_filters.append("eq=contrast=1.1:brightness=0.02:saturation=1.2")
+
+    # 4. إضافة المربع الأسود واسم القناة (تجنب الرموز وعلامات التنصيص ف النص)
+    if channel_name and channel_name.strip() != "":
+        clean_name = channel_name.replace("'", "").replace('"', '').replace(':', '')
+        v_filters.append("drawbox=y=80:h=60:color=black@0.6:t=fill")
+        v_filters.append(f"drawtext=text='{clean_name}':x=(w-text_w)/2:y=95:fontcolor=white:fontsize=24")
+
+    # 5. كود الـ Progress Bar السحري والمضمون (بدون قسمة على صفر)
+    if add_progress:
+        duration = get_video_duration(video_path)
+        # تعديل المدة على حساب السرعة الجديدة
+        new_duration = duration * setpts_val
+        # رسم الخط الأحمر كيتزاد على حساب الوقت بلا أي بلوكاج
+        v_filters.append(f"drawbox=x=0:y=ih-15:w='iw*(t/{new_duration})':h=15:color=red:t=fill")
 
     # تركيب الفلاتر الصوتية لحماية بصمة الصوت
     a_filters = ["aresample=44100"]
-    # تعديل الـ Pitch (طبقة الصوت)
     a_filters.append(f"asetrate=44100*{pitch_val}")
-    # تعديل سرعة الصوت الإجمالية لتتوافق مع الفيديو
     a_filters.append(f"atempo={speed_num}")
     a_filters.append("aresample=44100")
 
@@ -62,17 +63,16 @@ def process_video_clean(video_path, channel_name, change_clothes, speed_factor, 
         try: os.remove(output_path)
         except Exception: pass
 
-    # تحديد نسبة الـ Pitch على حسب اختيار المستخدم
     pitch_val = "1.03"
     if pitch_mode == "تغليظ الصوت (Deep Bass)":
         pitch_val = "0.90"
     elif pitch_mode == "ترقيق الصوت (High Pitch)":
         pitch_val = "1.10"
 
-    v_f, a_f = build_edit_filters(channel_name, change_clothes, speed_factor, pitch_val, add_progress)
+    v_f, a_f = build_edit_filters(video_path, channel_name, change_clothes, speed_factor, pitch_val, add_progress)
 
     try:
-        # تشغيل الـ FFmpeg بأمر خفيف وسريع وبدون Presets معقدة تستهلك معالج السيرفر
+        # تشغيل السكربت بأمر نظيف وسريع جداً
         command = [
             'ffmpeg', '-y', '-i', video_path,
             '-vf', v_f,
@@ -83,13 +83,13 @@ def process_video_clean(video_path, channel_name, change_clothes, speed_factor, 
         ]
         
         subprocess.run(command, check=True)
-        return output_path, "🚀 تم الريندر بنجاح وكسر الحقوق بالكامل وبخفة!", "🛡️ السيستيم: مستقر ونظيف"
+        return output_path, "🚀 نصر مطلق وسريع! الفيديو تعدل بالكامل وبالمتطلبات الجديدة.", "🛡️ السيستيم: مستقر 100%"
     except Exception as e:
         return None, f"❌ حدث مشكل أثناء معالجة الفلاتر: {str(e)}", "🚨 فشل العملية"
 
 # ==================== واجهة المستخدم Gradio UI ====================
-with gr.Blocks(title="محرر كسر الحقوق الخفيف V3.0") as interface:
-    gr.HTML("<div style='text-align: center; margin-bottom: 15px;'><h1 style='font-size: 28px; font-weight: 900;'>🎥 محرر الفيديو السريع والآمن ضد الكوبي رايت 🚀</h1><p style='font-size: 16px; color: #64748b;'>نسخة خفيفة مخصصة للاستقرار ف السيرفرات المجانية</p></div>")
+with gr.Blocks(title="محرر كسر الحقوق الخفيف V3.1") as interface:
+    gr.HTML("<div style='text-align: center; margin-bottom: 15px;'><h1 style='font-size: 28px; font-weight: 900;'>🎥 محرر الفيديو السريع والآمن ضد الكوبي رايت 🚀</h1><p style='font-size: 16px; color: #64748b;'>تحديث V3.1 مصلّح من أخطاء الحساب والـ Progress Bar</p></div>")
     
     with gr.Row():
         with gr.Column():
