@@ -1,7 +1,11 @@
 import os
-import imageio_ffmpeg
-# إجبار السيستيم يقرا الـ ffmpeg المدمج أوتوماتيكياً ف السيرفر
-os.environ["IMAGEIO_FFMPEG_EXE"] = imageio_ffmpeg.get_ffmpeg_exe()
+import sys
+
+# تحديد المسار الحالي لي فيه السكربت والملفات التنفيذية
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# إجبار النظام يشوف ffmpeg و ffprobe لي غايتحملوا ف المجلد ديريكت
+os.environ["PATH"] = CURRENT_DIR + os.pathsep + os.environ.get("PATH", "")
 
 import gradio as gr
 import subprocess
@@ -166,7 +170,7 @@ def professional_edit(video_path, overlay_file, bg_music, channel_name, speed_fa
             'temp_raw.mp4'
         ], check=True)
 
-        # ====== الخطوة (ب): حقن الـ White Noise ف ملف معزول ======
+        # ====== الخطوة (ب): حقن الـ White Noise ======
         if copyright_level == "قوي جداً (Aggressive)":
             fresh_duration = get_video_duration('temp_raw.mp4')
             subprocess.run([
